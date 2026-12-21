@@ -244,6 +244,7 @@ fn run(raw: String, f: fn(V) -> Res, lnurl: bool) -> String {
     };
     json!({"status":status,"headers":{"cache-control":"private, no-store"},"body":body}).to_string()
 }
+mod debit;
 mod tribute;
 impl Guest for Port {
     fn manifest(raw: String) -> String {
@@ -636,6 +637,7 @@ fn redeem(v: V) -> Res {
         return Err("Invalid amount");
     }
     let hash = bolt::invoice_payment_hash(&invoice).payment_hash;
+    let memo = format!("Sell Sats withdrawal {}", id());
     let wallet = tx(|t| {
         let mut o = get(O, k, Some(t))?;
         check_claim(&o, token)?;
@@ -653,7 +655,7 @@ fn redeem(v: V) -> Res {
         }
         put(
             "attempts",
-            &json!({"id":hash,"parent":k,"msat":msat,"started":now()}),
+            &json!({"id":hash,"parent":k,"msat":msat,"started":now(),"memo":memo}),
             Some(t),
         )?;
         o["status"] = json!("reserved");
@@ -667,12 +669,13 @@ fn redeem(v: V) -> Res {
         wallet_id: wallet,
         payment_request: invoice.bolt11,
         max_sat: Some(msat / 1000),
-        description: APP.into(),
+        description: memo,
         extra: vec![],
     });
     if !response.ok
         || response.payment_hash.as_deref() != Some(&hash)
         || response.amount_msat != msat
+        || response.checking_id.as_deref().is_none_or(str::is_empty)
     {
         return Err("Payout unconfirmed. Contact the operator and do not retry.");
     }
@@ -741,31 +744,36 @@ fn reconcile(key: &str) -> Res {
         return Err("Order has no unresolved payout");
     }
     let hash = field(&o, "outgoing")?;
-    let checking = field(&o, "checking").unwrap_or(hash);
-    let status = h::refresh_payment(&h::RefreshPaymentRequest {
-        wallet_id: field(&o["details"], "sendWallet")?.into(),
-        checking_id: checking.into(),
-    });
-    if status.payment_hash != hash
-        || status.amount_msat != num(&o, "claimedMsat")
-        || (checking != hash && status.checking_id != checking)
-    {
-        return Err("Payout does not match the recorded invoice");
-    }
-    // A failure found by hash alone could refer to a different attempt.
-    if text(&o, "checking").is_empty() && !status.success {
-        return Err(
-            "Unknown payout reference. Verify the outgoing transfer manually. Do not retry.",
-        );
-    }
-    let updated = finish(
-        key,
-        hash,
-        Some(status.checking_id),
-        Some(&status.status),
-        status.pending,
-        status.success,
-    )?;
+    let wallet = field(&o["details"], "sendWallet")?;
+    let msat = num(&o, "claimedMsat");
+    let updated = if text(&o, "checking").is_empty() {
+        let attempt = get("attempts", hash, None)?;
+        if attempt["parent"] != key || attempt["msat"] != msat {
+            return Err("Payout attempt mismatch");
+        }
+        debit::confirm(wallet, hash, msat, &attempt)?;
+        finish(key, hash, None, Some("success"), false, true)?
+    } else {
+        let checking = field(&o, "checking")?;
+        let status = h::refresh_payment(&h::RefreshPaymentRequest {
+            wallet_id: wallet.into(),
+            checking_id: checking.into(),
+        });
+        if status.payment_hash != hash
+            || status.amount_msat != msat
+            || status.checking_id != checking
+        {
+            return Err("Payout does not match the recorded invoice");
+        }
+        finish(
+            key,
+            hash,
+            Some(status.checking_id),
+            Some(&status.status),
+            status.pending,
+            status.success,
+        )?
+    };
     Ok(json!({"status":updated["status"],"checkReceipt":key}))
 }
 

@@ -181,6 +181,10 @@
       "description": "Pay claims and the required 0.5% live tribute to lnbits@nostr.com."
     },
     {
+      "id": "wallet.payments.read",
+      "description": "Verify tagged outgoing payments when the wallet reply is lost."
+    },
+    {
       "id": "wallet.payments.refresh",
       "description": "Reconcile a recorded payment with its wallet before allowing another attempt."
     }
