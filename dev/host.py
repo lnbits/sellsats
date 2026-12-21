@@ -420,7 +420,11 @@ async def run_tests(base):
             "dev/browser.mjs",
             cwd=ROOT,
             env=dict(
-                os.environ, BASE_URL=base, ADMIN_TOKEN=token, ENTRY_ID=entry["id"]
+                os.environ,
+                BASE_URL=base,
+                ADMIN_TOKEN=token,
+                ENTRY_ID=entry["id"],
+                FAKE_PAYER_KEY=payer["adminkey"],
             ),
         )
         if await browser.wait():

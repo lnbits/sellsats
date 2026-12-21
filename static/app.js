@@ -300,20 +300,65 @@ async function order(values, product = key) {
     path: '/ext/' + app + '/r/' + key,
   })
 }
+// LNURL uses Bech32 with a fixed HRP and permits longer strings than
+// Bitcoin addresses. Encode the current origin and the server's claim path.
+function withdrawCode(url) {
+  const alphabet = 'QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L'
+  const generators = [
+    0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3,
+  ]
+  let checksum = 1
+  function include(word) {
+    const top = checksum >>> 25
+    checksum = ((checksum & 0x1ffffff) << 5) ^ word
+    generators.forEach((g, i) => {
+      if ((top >>> i) & 1) checksum ^= g
+    })
+  }
+  for (const c of 'lnurl') include(c.charCodeAt(0) >>> 5)
+  include(0)
+  for (const c of 'lnurl') include(c.charCodeAt(0) & 31)
+  let result = 'LNURL1',
+    bits = 0,
+    value = 0
+  function append(word) {
+    include(word)
+    result += alphabet[word]
+  }
+  for (const byte of new TextEncoder().encode(url)) {
+    value = (value << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      bits -= 5
+      append((value >>> bits) & 31)
+    }
+  }
+  if (bits) append((value << (5 - bits)) & 31)
+  for (let i = 0; i < 6; i++) include(0)
+  checksum ^= 1
+  for (let i = 5; i >= 0; i--) result += alphabet[(checksum >>> (i * 5)) & 31]
+  return result
+}
+function copy(label, value) {
+  return button(label, async () => {
+    await Quasar.copyToClipboard(value)
+    message.value = 'Copied to clipboard'
+  })
+}
 function receipt() {
   const s = page.value
   const invoice = s.pr || result.value?.pr
+  const code = s.withdraw && withdrawCode(origin + s.withdraw)
   return card(
     h('h2', s.status || 'Checking payment'),
     s.title && note(s.title),
     s.status === 'pending' && [
-      invoice &&
-        (invoice.startsWith('https://')
-          ? link(invoice, 'Open checkout')
-          : [
-              qr(invoice),
-              h('details', [h('summary', 'Invoice'), note(invoice)]),
-            ]),
+      invoice && [
+        qr(invoice),
+        invoice.startsWith('https://') && link(invoice, 'Open checkout'),
+        copy('Copy payment request', invoice),
+        h('details', [h('summary', 'Invoice'), note(invoice)]),
+      ],
       button('Check payment', poll),
     ],
     s.confirmation && h('h2', s.confirmation),
@@ -324,8 +369,9 @@ function receipt() {
     s.status === 'claimed' && note('Withdrawal complete'),
     s.withdraw && [
       note(s.sats + ' sats'),
-      qr((origin + s.withdraw).replace(/^https?:/, 'lnurlw:')),
-      note(origin + s.withdraw),
+      qr(code),
+      copy('Copy LNURL', code),
+      h('details', [h('summary', 'Withdrawal code'), note(code)]),
     ],
   )
 }

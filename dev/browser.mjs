@@ -85,7 +85,7 @@ async function management(frame) {
     .waitFor()
 }
 
-async function customer(frame, width) {
+async function customer(frame, width, page) {
   await frame.getByText('Fixture', { exact: true }).first().waitFor()
   await frame.getByText('Receive 10 sats', { exact: true }).first().waitFor()
   await frame.getByRole('button', { name: 'Buy', exact: true }).first().click()
@@ -93,6 +93,25 @@ async function customer(frame, width) {
   await frame.locator('canvas').first().waitFor()
   await frame.getByRole('button', { name: 'Check payment' }).click()
   await frame.getByText('Keep this receipt link private.').waitFor()
+  await page.waitForURL(/\/ext\/sellsats\/r\//)
+  await frame.getByText('Invoice', { exact: true }).click()
+  const bolt11 = await frame.locator('details > p').textContent()
+  // Only Playwright's local HTTP client receives the disposable payer key.
+  const paid = await page.request.post(base + '/api/v1/payments', {
+    headers: { 'X-Api-Key': process.env.FAKE_PAYER_KEY },
+    data: { out: true, bolt11 },
+    maxRedirects: 0,
+  })
+  assert.ok(paid.ok())
+  await frame.getByRole('button', { name: 'Copy LNURL' }).waitFor()
+  await frame.getByText('Withdrawal code', { exact: true }).click()
+  assert.match(
+    await frame.locator('details > p').textContent(),
+    /^LNURL1[A-Z0-9]+$/,
+  )
+  await page.reload()
+  await frame.getByRole('button', { name: 'Copy LNURL' }).waitFor()
+  await frame.getByText('10 sats', { exact: true }).waitFor()
 }
 
 try {

@@ -25,9 +25,10 @@ permissions** before taking orders.
 
 ## Withdrawals
 
-The receipt URL is a bearer credential. Save it privately and scan the
-withdrawal QR with a compatible Lightning wallet after payment. Each
-challenge is valid for one exact payout. The component commits a reservation
+The receipt URL is a bearer credential. Save it privately. Once the order
+is paid, scan the QR with a compatible Lightning wallet or use **Copy LNURL**
+to paste the withdrawal code into a mobile wallet. Each challenge is valid
+for one exact payout. The component commits a reservation
 before spending, and blocks reuse of a payout invoice across orders.
 **Check payout** reconciles pending transfers. A confirmed failed attempt
 issues a new challenge. When a checking ID is missing, a failure by hash

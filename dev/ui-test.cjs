@@ -62,6 +62,7 @@ async function check(route) {
     QrcodeVue: { default: {} },
     location: { href: 'https://example.org/' },
     URL,
+    TextEncoder,
     clearTimeout,
   })
   vm.runInContext(vue, context)
@@ -74,6 +75,14 @@ async function check(route) {
     },
   })
   vm.runInContext(script, context)
+  // Reference generated independently with Python lnurl.encode(...).bech32.
+  assert.equal(
+    vm.runInContext(
+      'withdrawCode("https://shop.example/api/v1/ext/sellsats/withdraw/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")',
+      context,
+    ),
+    'LNURL1DP68GURN8GHJ7UMGDACZUETCV9KHQMR99ASHQ6F0WCCJ7ETCWSHHXETVD3EKZARN9AMKJARGV3EXZAE0V9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCTPV9SKZCG7FLNVF',
+  )
   await new Promise((resolve) => setImmediate(resolve))
   const text = []
   function visit(node) {
